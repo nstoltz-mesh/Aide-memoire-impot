@@ -29,6 +29,8 @@ const pts = (n) => `${n} ${Math.abs(n) < 2 ? 'point' : 'points'}`;
 const nameOf = (id) => state.game.players.find((p) => p.id === id).name;
 const others = () => state.game.players.filter((p) => p.id !== state.draft.winner);
 const handOf = (id) => (state.draft.hands[id] ??= { cards: [], manual: null });
+// Chaque joueur garde sa couleur partout (classes c0 à c9 de style.css).
+const colorOf = (id) => `c${state.game.players.findIndex((p) => p.id === id)}`;
 const wholeNumber = (v) => (/^\d{1,5}$/.test(String(v).trim()) ? Number(v) : null);
 
 let toastTimer;
@@ -47,7 +49,7 @@ function setupView() {
   return `<header><h1>Nouvelle partie</h1></header>
   <div class="body">
     <section><h2>Joueurs</h2>
-      ${s.names.map((n, i) => `<div class="field">
+      ${s.names.map((n, i) => `<div class="field c${i}"><span class="dot" aria-hidden="true">${i + 1}</span>
         <input id="name${i}" data-name="${i}" value="${esc(n)}" maxlength="20" placeholder="Joueur ${i + 1}" aria-label="Nom du joueur ${i + 1}" autocomplete="off" autocapitalize="words" enterkeyhint="next">
         ${s.names.length > 2 ? `<button data-do="removeName" data-v="${i}" aria-label="Retirer le joueur ${i + 1}">×</button>` : ''}</div>`).join('')}
       ${s.names.length < MAX ? '<button class="link" id="add" data-do="addName">+ Ajouter un joueur</button>' : ''}
@@ -71,21 +73,21 @@ function boardView() {
   const e = evaluate(g);
   const names = e.winners.map((w) => w.name);
   return `<header><h1>${e.finished ? 'Partie terminée' : g.rounds.length ? `Manche ${g.rounds.length + 1}` : 'Première manche'}
-      <p>${g.mode === 'inverse' ? 'Inversé' : 'Classique'}, cible de ${pts(g.target)}</p></h1>
+      <p>${g.mode === 'inverse' ? 'Inversé' : 'Classique'} · ${pts(g.target)}</p></h1>
     <button data-do="quit">Nouvelle partie</button></header>
   <div class="body">
     ${storageOk ? '' : '<p class="err" role="alert">Sauvegarde impossible sur cet appareil. Garde cette page ouverte.</p>'}
-    ${e.finished ? `<section class="win"><strong>${esc(new Intl.ListFormat('fr').format(names))} ${names.length > 1 ? 'gagnent' : 'gagne'} !</strong><p>${pts(e.winners[0].total)} en ${e.endIndex + 1} ${e.endIndex ? 'manches' : 'manche'}</p></section>` : ''}
-    <ol class="rows">${e.standings.map((p) => `<li class="row ${p.rank === 1 && g.rounds.length ? 'first' : ''}">
-      <div><span class="rank">${p.rank}</span><span class="name">${esc(p.name)}</span><span class="pts">${p.total}</span></div>
-      <div class="track"><i style="width:${Math.min(100, (p.total / g.target) * 100)}%"></i></div></li>`).join('')}</ol>
+    ${e.finished ? `<section class="win ${colorOf(e.winners[0].id)}">${confetti()}<strong>${esc(new Intl.ListFormat('fr').format(names))} ${names.length > 1 ? 'gagnent' : 'gagne'} !</strong><p>${pts(e.winners[0].total)} en ${e.endIndex + 1} ${e.endIndex ? 'manches' : 'manche'}</p></section>` : ''}
+    <ol class="rows">${e.standings.map((p) => `<li class="row ${colorOf(p.id)} ${p.rank === 1 && g.rounds.length ? 'first' : ''}">
+      <i class="fill" style="width:${Math.min(100, (p.total / g.target) * 100)}%"></i>
+      <span class="rank">${p.rank}</span><span class="name">${esc(p.name)}</span><span class="pts">${p.total}</span></li>`).join('')}</ol>
     ${g.rounds.length ? `<section><h2>Manches</h2><ul class="hist">${g.rounds.map((r, i) => {
       const s = roundScores(g, r);
       const off = e.finished && i > e.endIndex;
       const gained = g.mode === 'inverse'
         ? g.players.filter((p) => p.id !== r.winner).map((p) => `${p.name} +${s[p.id]}`).join(', ')
         : `+${s[r.winner]}`;
-      return `<li><button data-do="edit" data-v="${i}" class="${off ? 'off' : ''}"><span class="rank">${i + 1}</span><span class="d"><b>${esc(nameOf(r.winner))}</b> <span class="note">${esc(gained)}${off ? ' (après la fin, non comptée)' : ''}</span></span><span class="link">Corriger</span></button></li>`;
+      return `<li><button data-do="edit" data-v="${i}" class="${colorOf(r.winner)} ${off ? 'off' : ''}"><span class="dot">${i + 1}</span><span class="d"><b>${esc(nameOf(r.winner))}</b> <span class="note">${esc(gained)}${off ? ' (après la fin, non comptée)' : ''}</span></span><span class="link">Corriger</span></button></li>`;
     }).reverse().join('')}</ul></section>` : ''}
   </div>
   <div class="bar">${e.finished
@@ -102,7 +104,7 @@ function roundView() {
     ${d.winner ? '<button data-do="rewinner">Changer</button>' : ''}<button data-do="cancel">Fermer</button></header>`;
   if (!d.winner) {
     return `${head}<div class="body"><section><h2>Qui a vidé sa main ?</h2><div class="pick">
-      ${g.players.map((p) => `<button data-do="winner" data-v="${p.id}">${esc(p.name)}</button>`).join('')}</div></section></div>
+      ${g.players.map((p) => `<button class="${colorOf(p.id)}" data-do="winner" data-v="${p.id}">${esc(p.name)}</button>`).join('')}</div></section></div>
       ${editing ? '<div class="bar"><button class="alt" data-do="remove">Supprimer cette manche</button></div>' : ''}`;
   }
   const list = others();
@@ -113,10 +115,10 @@ function roundView() {
   const next = list[at + 1];
   const button = (c) => {
     const v = cardPoints(c.id, g.specialValue);
-    return `<button id="c-${c.id}" data-do="card" data-v="${c.id}">${c.label}${c.label.length > 1 ? `<small>${v}</small>` : ''}</button>`;
+    return `<button id="c-${c.id}" class="${keyClass(v, c)}" data-do="card" data-v="${c.id}">${c.label}${c.label.length > 1 ? `<small>${v}</small>` : ''}</button>`;
   };
-  return `${head}<div class="body entry">
-    <div class="tabs">${list.map((o) => `<button id="t-${o.id}" data-do="tab" data-v="${o.id}" aria-pressed="${o.id === p.id}"><span>${esc(o.name)}</span><small>${handIsEmpty(d.hands[o.id]) ? 'À compter' : pts(handPoints(d.hands[o.id], g.specialValue))}</small></button>`).join('')}</div>
+  return `${head}<div class="body entry ${colorOf(p.id)}">
+    <div class="tabs">${list.map((o) => `<button class="${colorOf(o.id)}" id="t-${o.id}" data-do="tab" data-v="${o.id}" aria-pressed="${o.id === p.id}"><span>${esc(o.name)}</span><small>${handIsEmpty(d.hands[o.id]) ? 'À compter' : pts(handPoints(d.hands[o.id], g.specialValue))}</small></button>`).join('')}</div>
     <div class="sum"><h2 style="margin:0">Main de ${esc(p.name)}</h2><output id="sum" aria-live="polite">${handPoints(h, g.specialValue)}</output></div>
     ${manual ? `<label><span class="note">Total des cartes restantes</span>
         <input id="manual" inputmode="numeric" maxlength="5" value="${h.manual ?? ''}" style="margin-top:8px"></label>
@@ -133,6 +135,11 @@ function roundView() {
     ${!next || editing ? `<button class="${next ? 'alt' : 'go'}" data-do="saveRound">${warned ? 'Enregistrer quand même' : editing ? 'Enregistrer la correction' : 'Enregistrer la manche'}</button>` : ''}
     ${editing ? '<button class="alt" data-do="remove">Supprimer cette manche</button>' : ''}</div>`;
 }
+
+// Couleur des touches selon la valeur : 20, 50 ou carte spéciale.
+const keyClass = (value, card) => (card.points == null ? 'kS' : value === 50 ? 'k50' : value === 20 ? 'k20' : 'k');
+const confetti = () => `<span class="confetti" aria-hidden="true">${Array.from({ length: 28 }, (_, i) =>
+  `<i class="c${i % 10}" style="left:${(i * 37) % 100}%;animation-delay:${(i % 9) * 0.12}s;rotate:${i * 47}deg"></i>`).join('')}</span>`;
 
 let lastView = '';
 function render() {
