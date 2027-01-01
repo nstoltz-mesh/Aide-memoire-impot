@@ -6,7 +6,7 @@ Projet personnel, sans lien avec Mattel. Uno est une marque de Mattel.
 
 ## Installer sur le cell
 
-Ouvrir https://nstoltz-mesh.github.io/compteur-uno/ une première fois avec une connexion, puis :
+Ouvrir https://nstoltz-mesh.github.io/Aide-memoire-impot/ une première fois avec une connexion, puis :
 
 - **iPhone (Safari)** : Partager, puis « Sur l'écran d'accueil »
 - **Android (Chrome)** : menu ⋮, puis « Ajouter à l'écran d'accueil »
